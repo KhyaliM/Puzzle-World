@@ -1,0 +1,67 @@
+name: Extract Puzzle World Source ZIP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'puzzle-world-kids.zip'
+      - '.github/workflows/extract-source-zip.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract-and-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          token: \${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract and validate source archive
+        id: extract
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f puzzle-world-kids.zip || { echo "Source ZIP not found at repository root."; exit 1; }
+          mkdir -p /tmp/puzzle-world-source
+          unzip -q puzzle-world-kids.zip -d /tmp/puzzle-world-source
+          PKG="$(find /tmp/puzzle-world-source -type f -name package.json -not -path '*/node_modules/*' -print -quit)"
+          if [ -z "$PKG" ]; then
+            echo "ERROR: package.json was not found inside the ZIP."
+            exit 1
+          fi
+          SRC="$(dirname "$PKG")"
+          if ! grep -R -Fq --exclude='*.zip' --exclude-dir=node_modules 'com.puzzlewordbymuhammadasif.com' "$SRC"; then
+            echo "ERROR: This ZIP does not contain the approved package ID com.puzzlewordbymuhammadasif.com."
+            echo "No repository source files were changed."
+            exit 1
+          fi
+          echo "Source root: $SRC"
+          echo "package.json found."
+          echo "Approved package ID found."
+          echo "src=$SRC" >> "$GITHUB_OUTPUT"
+
+      - name: Copy extracted source into repository root
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="\${{ steps.extract.outputs.src }}"
+          rsync -a --exclude='.git' --exclude='puzzle-world-kids.zip' --exclude='.github/workflows/extract-source-zip.yml' "$SRC"/ ./
+          test -f package.json || { echo "ERROR: package.json was not copied."; exit 1; }
+
+      - name: Commit extracted source files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- ':!puzzle-world-kids.zip'
+          if git diff --cached --quiet; then
+            echo "No source changes to commit."
+            exit 0
+          fi
+          git commit -m "Extract Puzzle World source files"
+          git push
