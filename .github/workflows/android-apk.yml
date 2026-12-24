@@ -82,7 +82,7 @@ jobs:
           key = 'com.google.android.gms.ads.APPLICATION_ID'
           if key not in s:
               meta = '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-9658558369387479~3342263334" />'
-              s, count = re.subn(r'(<application\\b[^>]*>)', r'\\1\\n        ' + meta, s, count=1)
+              s, count = re.subn(r'(<application\b[^>]*>)', r'\1\n        ' + meta, s, count=1)
               if count != 1:
                   raise SystemExit('Could not safely add AdMob App ID to AndroidManifest.xml')
               p.write_text(s)
@@ -122,16 +122,16 @@ jobs:
                   }
               }
               '''
-              m = re.search(r'android\\s*\\{', s)
+              m = re.search(r'android\s*\{', s)
               if not m:
                   raise SystemExit('Could not locate android block in app/build.gradle')
               s = s[:m.end()] + block + s[m.end():]
-          m = re.search(r'buildTypes\\s*\\{\\s*release\\s*\\{', s)
+          m = re.search(r'buildTypes\s*\{\s*release\s*\{', s)
           if not m:
               raise SystemExit('Could not locate release buildType in app/build.gradle')
           tail = s[m.end():]
           if 'signingConfig signingConfigs.release' not in tail[:500]:
-              s = s[:m.end()] + '\\n            signingConfig signingConfigs.release' + s[m.end():]
+              s = s[:m.end()] + '\n            signingConfig signingConfigs.release' + s[m.end():]
           p.write_text(s)
           PY
           keytool -list -keystore app/puzzle-world-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
