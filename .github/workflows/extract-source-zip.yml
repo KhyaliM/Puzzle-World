@@ -17,7 +17,7 @@ jobs:
     steps:
       - name: Download and extract source ZIP using GitHub API
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           curl -fL --retry 3 "https://raw.githubusercontent.com/KhyaliM/Puzzle-World/main/puzzle-world-kids.zip" -o /tmp/puzzle-world-source.zip
