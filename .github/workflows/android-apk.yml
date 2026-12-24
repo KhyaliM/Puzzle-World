@@ -120,12 +120,12 @@ jobs:
               }
           '''
           if 'signingConfigs {' not in s:
-              s, n = re.subn(r'(android\\s*\\{)', r'\\1\\n' + signing, s, count=1)
+              s, n = re.subn(r'(android\s*\{)', r'\1\n' + signing, s, count=1)
               if n != 1:
                   raise SystemExit('Could not insert release signing config into android block')
           else:
               raise SystemExit('Unexpected existing signingConfigs block; refusing unsafe duplicate')
-          s, n = re.subn(r'(buildTypes\\s*\\{\\s*release\\s*\\{)', r'\\1\\n            signingConfig = signingConfigs.release', s, count=1)
+          s, n = re.subn(r'(buildTypes\s*\{\s*release\s*\{)', r'\1\n            signingConfig = signingConfigs.release', s, count=1)
           if n != 1:
               raise SystemExit('Could not attach signing config to release build type')
           p.write_text(s)
