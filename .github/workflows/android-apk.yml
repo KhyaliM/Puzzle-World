@@ -127,7 +127,7 @@ jobs:
           }
           println("Release signing configured: " + android.signingConfigs.release.storeFile.absolutePath)
           GRADLE
-          grep -n -A8 -B2 'signingConfig signingConfigs.release' app/build.gradle
+          grep -n -A8 -B2 'signingConfig = signingConfigs.release' app/build.gradle
           keytool -list -keystore app/puzzle-world-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
           echo "Release keystore validated."
 
