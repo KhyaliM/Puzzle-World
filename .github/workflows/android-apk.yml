@@ -129,7 +129,7 @@ jobs:
           if n != 1:
               raise SystemExit('Could not attach signing config to release build type')
           p.write_text(s)
-          if 'signingConfig = signingConfigs.release' not in s:
+          if 'signingConfig signingConfigs.release' not in s:
               raise SystemExit('Release signing assignment missing')
           print(s)
           PY
