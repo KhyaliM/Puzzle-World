@@ -10,7 +10,6 @@ env:
   VITE_ADMOB_ANDROID_APP_ID: "ca-app-pub-9658558369387479~3342263334"
   VITE_ADMOB_REWARDED_AD_UNIT_ID: "ca-app-pub-9658558369387479/6287990874"
   VITE_ADMOB_BANNER_AD_UNIT_ID: "ca-app-pub-9658558369387479/1418807573"
-  # Use Google's demo ad units in this test build, not live inventory.
   VITE_ADMOB_TEST_MODE: "true"
 
 jobs:
@@ -29,7 +28,10 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Extract source archive
         run: |
@@ -72,7 +74,7 @@ jobs:
           key = 'com.google.android.gms.ads.APPLICATION_ID'
           if key not in s:
               meta = '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-9658558369387479~3342263334" />'
-              s, count = re.subn(r'(<application\b[^>]*>)', r'\1\n        ' + meta, s, count=1)
+              s, count = re.subn(r'(<application\\b[^>]*>)', r'\\1\\n        ' + meta, s, count=1)
               if count != 1:
                   raise SystemExit('Could not safely add AdMob App ID to AndroidManifest.xml')
               p.write_text(s)
