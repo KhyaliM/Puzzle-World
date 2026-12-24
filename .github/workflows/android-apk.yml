@@ -72,7 +72,7 @@ jobs:
           key = 'com.google.android.gms.ads.APPLICATION_ID'
           if key not in s:
               meta = '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-9658558369387479~3342263334" />'
-              s, count = re.subn(r'(<application\\b[^>]*>)', r'\\1\\n        ' + meta, s, count=1)
+              s, count = re.subn(r'(<application\b[^>]*>)', r'\1\n        ' + meta, s, count=1)
               if count != 1:
                   raise SystemExit('Could not safely add AdMob App ID to AndroidManifest.xml')
               p.write_text(s)
