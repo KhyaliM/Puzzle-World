@@ -111,27 +111,34 @@ jobs:
           if not p.exists():
               raise SystemExit('Expected Groovy app/build.gradle was not generated')
           s = p.read_text()
-          if 'signingConfigs {' not in s:
-              block = '''
+          # Insert a dedicated release config regardless of existing debug config.
+          m = re.search(r'buildTypes\s*\{\s*release\s*\{', s)
+          if not m:
+              raise SystemExit('Could not locate release buildType in app/build.gradle')
+          if 'puzzle-world-release.jks' not in s:
+              signing = '''
               signingConfigs {
                   release {
-                      storeFile file("puzzle-world-release.jks")
+                      storeFile rootProject.file("app/puzzle-world-release.jks")
                       storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
                       keyAlias System.getenv("ANDROID_KEY_ALIAS")
                       keyPassword System.getenv("ANDROID_KEY_PASSWORD")
                   }
               }
               '''
-              m = re.search(r'android\s*\{', s)
-              if not m:
-                  raise SystemExit('Could not locate android block in app/build.gradle')
-              s = s[:m.end()] + block + s[m.end():]
+              s = s[:m.start()] + signing + s[m.start():]
           m = re.search(r'buildTypes\s*\{\s*release\s*\{', s)
-          if not m:
-              raise SystemExit('Could not locate release buildType in app/build.gradle')
-          tail = s[m.end():]
-          if 'signingConfig signingConfigs.release' not in tail[:500]:
-              s = s[:m.end()] + '\n            signingConfig signingConfigs.release' + s[m.end():]
+          pos = m.end()
+          depth = 1
+          i = pos
+          while i < len(s) and depth:
+              if s[i] == '{': depth += 1
+              elif s[i] == '}': depth -= 1
+              i += 1
+          block = s[pos:i-1]
+          block = re.sub(r'^\s*signingConfig\s+[^\n]+\n?', '', block, flags=re.M)
+          block = '\n                signingConfig signingConfigs.release\n' + block
+          s = s[:pos] + block + s[i-1:]
           p.write_text(s)
           PY
           keytool -list -keystore app/puzzle-world-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
