@@ -90,7 +90,7 @@ jobs:
               raise SystemExit('AdMob App ID missing from AndroidManifest.xml')
           PY
 
-      - name: Configure permanent release signing
+      - name: Prepare release keystore
         working-directory: source/android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -104,45 +104,28 @@ jobs:
           test -n "$ANDROID_KEY_PASSWORD" || (echo "Missing ANDROID_KEY_PASSWORD" && exit 1)
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/puzzle-world-release.jks
           test -s app/puzzle-world-release.jks
-          ls -l app/puzzle-world-release.jks
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          p = Path('app/build.gradle')
-          s = p.read_text()
-          signing = '''
-              signingConfigs {
-                  release {
-                      storeFile file("puzzle-world-release.jks")
-                      storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                      keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-                  }
-              }
-          '''
-          if 'signingConfigs {' not in s:
-              s, n = re.subn(r'(android\s*\{)', r'\1\n' + signing, s, count=1)
-              if n != 1:
-                  raise SystemExit('Could not insert release signing config into android block')
-          else:
-              raise SystemExit('Unexpected existing signingConfigs block; refusing unsafe duplicate')
-          s, n = re.subn(r'(buildTypes\s*\{\s*release\s*\{)', r'\1\n            signingConfig signingConfigs.release', s, count=1)
-          if n != 1:
-              raise SystemExit('Could not attach signing config to release build type')
-          p.write_text(s)
-          if 'signingConfig signingConfigs.release' not in s:
-              raise SystemExit('Release signing assignment missing')
-          print(s)
-          PY
           keytool -list -keystore app/puzzle-world-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
           echo "Release keystore validated."
 
-      - name: Build signed Release APK
+      - name: Build and sign Release APK
         working-directory: source/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
+          UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          SIGNED_APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$UNSIGNED_APK" || (echo "Unsigned Release APK was not generated" && find app/build/outputs -type f -name '*.apk' -print && exit 1)
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          APKSIGNER="$ANDROID_HOME/build-tools/$BT/apksigner"
+          test -x "$APKSIGNER" || (echo "Android apksigner not found" && exit 1)
+          "$APKSIGNER" sign --ks app/puzzle-world-release.jks --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out "$SIGNED_APK" "$UNSIGNED_APK"
+          test -s "$SIGNED_APK"
+          echo "Signed Release APK created."
 
       - name: Verify signed Release APK
         working-directory: source/android
