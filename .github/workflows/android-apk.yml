@@ -112,7 +112,7 @@ jobs:
           signing = '''
               signingConfigs {
                   release {
-                      storeFile = new File(projectDir, "puzzle-world-release.jks")
+                      storeFile = rootProject.file("app/puzzle-world-release.jks")
                       storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
                       keyAlias = System.getenv("ANDROID_KEY_ALIAS")
                       keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
@@ -125,7 +125,7 @@ jobs:
                   raise SystemExit('Could not insert release signing config into android block')
           else:
               raise SystemExit('Unexpected existing signingConfigs block; refusing unsafe duplicate')
-          s, n = re.subn(r'(buildTypes\s*\{\s*release\s*\{)', r'\1\n            signingConfig = signingConfigs.release', s, count=1)
+          s, n = re.subn(r'(buildTypes\s*\{\s*release\s*\{)', r'\1\n            signingConfig signingConfigs.release', s, count=1)
           if n != 1:
               raise SystemExit('Could not attach signing config to release build type')
           p.write_text(s)
