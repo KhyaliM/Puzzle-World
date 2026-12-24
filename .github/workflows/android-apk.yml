@@ -94,6 +94,13 @@ jobs:
               for name in ('ic_launcher.png', 'ic_launcher_round.png'):
                   image.save(folder / name, format='PNG', optimize=True)
           print('Installed Puzzle World launcher icons for all Android densities.')
+          # Remove the default adaptive-icon XMLs: on Android 8+ they override the density PNGs.
+          adaptive = res / 'mipmap-anydpi-v26'
+          for name in ('ic_launcher.xml', 'ic_launcher_round.xml'):
+              target = adaptive / name
+              if target.exists():
+                  target.unlink()
+          print('Removed default adaptive icons so Android uses the new Puzzle World PNG launcher icon.')
           PY
           python3 - <<'PY'
           from pathlib import Path
