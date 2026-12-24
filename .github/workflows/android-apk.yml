@@ -47,13 +47,13 @@ jobs:
           p = Path("source/src/App.tsx")
           s = p.read_text()
           old_import = "import { isAdsEnabled } from './config/ads';"
-          new_import = old_import + "\\nimport { BannerAdSlot } from './components/BannerAdSlot';"
+          new_import = old_import + "\nimport { BannerAdSlot } from './components/BannerAdSlot';"
           if "import { BannerAdSlot }" not in s:
               if old_import not in s:
                   raise SystemExit("Could not find AdMob config import in App.tsx")
               s = s.replace(old_import, new_import, 1)
-          needle = "        </GameShell>\\n      )}\\n\\n      {pendingUnlockCategory && ("
-          replacement = "        </GameShell>\\n      )}\\n\\n      {/* Native banner remains visible during active puzzle gameplay. */}\\n      {screen === 'playing' && <BannerAdSlot visible={isAdsEnabled()} />}\\n\\n      {pendingUnlockCategory && ("
+          needle = "        </GameShell>\n      )}\n\n      {pendingUnlockCategory && ("
+          replacement = "        </GameShell>\n      )}\n\n      {/* Native banner remains visible during active puzzle gameplay. */}\n      {screen === 'playing' && <BannerAdSlot visible={isAdsEnabled()} />}\n\n      {pendingUnlockCategory && ("
           if "screen === 'playing' && <BannerAdSlot" not in s:
               if needle not in s:
                   raise SystemExit("Could not find GameShell insertion point in App.tsx")
