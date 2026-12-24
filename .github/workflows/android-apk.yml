@@ -45,6 +45,23 @@ jobs:
           npm pkg set "devDependencies.esbuild=^0.28.0"
           npm install --no-audit --no-fund
 
+      - name: Install matching native AdMob plugin
+        working-directory: source
+        run: |
+          CAP_MAJOR=$(node -p "require('./node_modules/@capacitor/core/package.json').version.split('.')[0]")
+          echo "Installing AdMob plugin for Capacitor $CAP_MAJOR"
+          npm install --save-exact "@capacitor-community/admob@${CAP_MAJOR}" --no-audit --no-fund
+          node -e "console.log('AdMob plugin:',require('./node_modules/@capacitor-community/admob/package.json').version)"
+
+      - name: Inspect existing ads integration
+        working-directory: source
+        run: |
+          echo '--- package dependencies ---'
+          node -e "const p=require('./package.json'); console.log(JSON.stringify({dependencies:p.dependencies,devDependencies:p.devDependencies},null,2))"
+          for f in src/services/ads.ts src/config/ads.ts src/components/BannerAdSlot.tsx src/components/RewardedAdModal.tsx src/App.tsx; do
+            if [ -f "$f" ]; then echo "--- $f ---"; sed -n '1,240p' "$f"; fi
+          done
+
       - name: Verify app identity
         working-directory: source
         run: |
