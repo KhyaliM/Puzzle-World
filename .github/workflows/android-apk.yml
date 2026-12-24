@@ -33,33 +33,15 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Extract source archive
+      - name: Extract current AdMob source archive
         run: |
           rm -rf source
           mkdir source
-          unzip -q puzzle-world-kids.zip -d source
-
-      - name: Apply native AdMob integration
-        run: |
-          cp admob-patch/ads.ts source/src/services/ads.ts
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("source/src/App.tsx")
-          s = p.read_text()
-          old_import = "import { isAdsEnabled } from './config/ads';"
-          new_import = old_import + "\nimport { BannerAdSlot } from './components/BannerAdSlot';"
-          if "import { BannerAdSlot }" not in s:
-              if old_import not in s:
-                  raise SystemExit("Could not find AdMob config import in App.tsx")
-              s = s.replace(old_import, new_import, 1)
-          needle = "        </GameShell>\n      )}\n\n      {pendingUnlockCategory && ("
-          replacement = "        </GameShell>\n      )}\n\n      {/* Native banner remains visible during active puzzle gameplay. */}\n      {screen === 'playing' && <BannerAdSlot visible={isAdsEnabled()} />}\n\n      {pendingUnlockCategory && ("
-          if "screen === 'playing' && <BannerAdSlot" not in s:
-              if needle not in s:
-                  raise SystemExit("Could not find GameShell insertion point in App.tsx")
-              s = s.replace(needle, replacement, 1)
-          p.write_text(s)
-          PY
+          unzip -q puzzle-world-admob-source.zip -d source
+          test -f source/package.json
+          test -f source/src/services/ads.ts
+          test -f source/src/components/BannerAdSlot.tsx
+          test -f source/src/components/RewardedAdModal.tsx
 
       - name: Install dependencies
         working-directory: source
@@ -67,20 +49,18 @@ jobs:
           npm pkg set "devDependencies.esbuild=^0.28.0"
           npm install --no-audit --no-fund
 
-      - name: Install Capacitor 9 AdMob plugin
+      - name: Verify AdMob plugin and app identity
         working-directory: source
         run: |
           npm install --save-exact @capacitor-community/admob@9.1.0 --no-audit --no-fund
-          node -e "const v=require('./node_modules/@capacitor-community/admob/package.json').version; if(v !== '9.1.0') throw new Error('Unexpected AdMob plugin version: '+v); console.log('Verified AdMob plugin:',v)"
-
-      - name: Verify app identity
-        working-directory: source
-        run: |
           node - <<'NODE'
           const fs = require('fs');
           const c = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
           if (c.appId !== 'com.puzzlewordbymuhammadasif.com') throw new Error('Unexpected Android package ID');
           if (c.appName !== 'Puzzle World') throw new Error('Unexpected app name');
+          const ads = fs.readFileSync('src/services/ads.ts', 'utf8');
+          if (!ads.includes('RewardedAd')) throw new Error('Rewarded AdMob integration is missing');
+          console.log('Verified Puzzle World identity and AdMob source.');
           NODE
 
       - name: Type check and build web app
@@ -94,6 +74,27 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+          python3 -m pip install --user --upgrade cairosvg pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          import cairosvg
+          from PIL import Image
+          import io
+
+          svg = Path('../assets/puzzle-world-icon.svg')
+          if not svg.exists():
+              raise SystemExit('Puzzle World icon SVG is missing')
+          sizes = {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192}
+          res = Path('android/app/src/main/res')
+          for density, size in sizes.items():
+              folder = res / f'mipmap-{density}'
+              folder.mkdir(parents=True, exist_ok=True)
+              png = cairosvg.svg2png(url=str(svg), output_width=size, output_height=size)
+              image = Image.open(io.BytesIO(png)).convert('RGBA')
+              for name in ('ic_launcher.png', 'ic_launcher_round.png'):
+                  image.save(folder / name, format='PNG', optimize=True)
+          print('Installed Puzzle World launcher icons for all Android densities.')
+          PY
           python3 - <<'PY'
           from pathlib import Path
           import re
