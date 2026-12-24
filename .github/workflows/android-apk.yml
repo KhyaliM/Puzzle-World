@@ -48,6 +48,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Align esbuild with Vite 8
+        run: |
+          cd "$PROJECT_DIR"
+          npm pkg set 'devDependencies.esbuild=^0.28.0'
+
       - name: Install Dependencies
         run: |
           cd "$PROJECT_DIR"
