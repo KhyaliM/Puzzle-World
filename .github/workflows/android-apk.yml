@@ -104,6 +104,7 @@ jobs:
           test -n "$ANDROID_KEY_PASSWORD" || (echo "Missing ANDROID_KEY_PASSWORD" && exit 1)
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/puzzle-world-release.jks
           test -s app/puzzle-world-release.jks
+          ls -l app/puzzle-world-release.jks
           python3 - <<'PY'
           from pathlib import Path
           import re
@@ -112,7 +113,7 @@ jobs:
           signing = '''
               signingConfigs {
                   release {
-                      storeFile = rootProject.file("app/puzzle-world-release.jks")
+                      storeFile file("puzzle-world-release.jks")
                       storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
                       keyAlias = System.getenv("ANDROID_KEY_ALIAS")
                       keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
