@@ -39,19 +39,39 @@ jobs:
           mkdir source
           unzip -q puzzle-world-kids.zip -d source
 
+      - name: Apply native AdMob integration
+        run: |
+          cp admob-patch/ads.ts source/src/services/ads.ts
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("source/src/App.tsx")
+          s = p.read_text()
+          old_import = "import { isAdsEnabled } from './config/ads';"
+          new_import = old_import + "\\nimport { BannerAdSlot } from './components/BannerAdSlot';"
+          if "import { BannerAdSlot }" not in s:
+              if old_import not in s:
+                  raise SystemExit("Could not find AdMob config import in App.tsx")
+              s = s.replace(old_import, new_import, 1)
+          needle = "        </GameShell>\\n      )}\\n\\n      {pendingUnlockCategory && ("
+          replacement = "        </GameShell>\\n      )}\\n\\n      {/* Native banner remains visible during active puzzle gameplay. */}\\n      {screen === 'playing' && <BannerAdSlot visible={isAdsEnabled()} />}\\n\\n      {pendingUnlockCategory && ("
+          if "screen === 'playing' && <BannerAdSlot" not in s:
+              if needle not in s:
+                  raise SystemExit("Could not find GameShell insertion point in App.tsx")
+              s = s.replace(needle, replacement, 1)
+          p.write_text(s)
+          PY
+
       - name: Install dependencies
         working-directory: source
         run: |
           npm pkg set "devDependencies.esbuild=^0.28.0"
           npm install --no-audit --no-fund
 
-      - name: Install matching native AdMob plugin
+      - name: Install Capacitor 9 AdMob plugin
         working-directory: source
         run: |
-          CAP_MAJOR=$(node -p "require('./node_modules/@capacitor/core/package.json').version.split('.')[0]")
-          echo "Installing AdMob plugin for Capacitor $CAP_MAJOR"
-          npm install --save-exact "@capacitor-community/admob@${CAP_MAJOR}" --no-audit --no-fund
-          node -e "console.log('AdMob plugin:',require('./node_modules/@capacitor-community/admob/package.json').version)"
+          npm install --save-exact @capacitor-community/admob@9.1.0 --no-audit --no-fund
+          node -e "const v=require('./node_modules/@capacitor-community/admob/package.json').version; if(v !== '9.1.0') throw new Error('Unexpected AdMob plugin version: '+v); console.log('Verified AdMob plugin:',v)"
 
       - name: Verify app identity
         working-directory: source
