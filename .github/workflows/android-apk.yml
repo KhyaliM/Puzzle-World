@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Puzzle World APK
+    name: Extract Source and Build APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -19,11 +19,28 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Extract uploaded source ZIP
+        run: |
+          test -f puzzle-world-kids.zip || { echo "Source ZIP not found"; exit 1; }
+          mkdir -p source
+          unzip -q puzzle-world-kids.zip -d source
+          PROJECT_DIR="$(find source -type f -name package.json -not -path '*/node_modules/*' -printf '%h\n' | head -n 1)"
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "No package.json found inside uploaded ZIP."
+            find source -maxdepth 3 -type f | head -n 80
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found app project at: $PROJECT_DIR"
+          test -f "$PROJECT_DIR/capacitor.config.ts" -o -f "$PROJECT_DIR/capacitor.config.json" -o -f "$PROJECT_DIR/capacitor.config.js" || {
+            echo "Capacitor config not found in project root."
+            exit 1
+          }
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -32,29 +49,41 @@ jobs:
           java-version: '21'
 
       - name: Install Dependencies
-        run: npm ci
+        run: |
+          cd "$PROJECT_DIR"
+          npm install
 
       - name: Build Web App
-        run: npm run build
+        run: |
+          cd "$PROJECT_DIR"
+          npm run build
         env:
           VITE_AD_PLATFORM: "none"
 
-      - name: Sync Capacitor Android
-        run: npx cap sync android
+      - name: Prepare Capacitor Android
+        run: |
+          cd "$PROJECT_DIR"
+          if [ ! -d android ]; then
+            npm install @capacitor/android@^9
+            npx cap add android
+          fi
+          npx cap sync android
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build Debug APK
-        working-directory: android
         run: |
+          cd "$PROJECT_DIR/android"
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+          mkdir -p "$GITHUB_WORKSPACE/apk-output"
+          cp app/build/outputs/apk/debug/*.apk "$GITHUB_WORKSPACE/apk-output/"
 
       - name: Upload Puzzle World APK
         uses: actions/upload-artifact@v4
         with:
           name: puzzle-world-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: apk-output/*.apk
           if-no-files-found: error
           retention-days: 14
