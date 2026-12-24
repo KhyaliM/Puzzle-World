@@ -104,10 +104,12 @@ jobs:
           test -n "$ANDROID_KEY_PASSWORD" || (echo "Missing ANDROID_KEY_PASSWORD" && exit 1)
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/puzzle-world-release.jks
           test -s app/puzzle-world-release.jks
-          cat >> app/build.gradle <<'GRADLE'
-
-          // Explicit release signing configuration using an absolute module-relative path.
-          android {
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path('app/build.gradle')
+          s = p.read_text()
+          signing = '''
               signingConfigs {
                   release {
                       storeFile = new File(projectDir, "puzzle-world-release.jks")
@@ -116,18 +118,21 @@ jobs:
                       keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
                   }
               }
-              buildTypes {
-                  release {
-                      signingConfig = signingConfigs.release
-                  }
-              }
-          }
-          if (android.signingConfigs.release.storeFile == null || !android.signingConfigs.release.storeFile.exists()) {
-              throw new GradleException("Release keystore is not configured or missing: " + android.signingConfigs.release.storeFile)
-          }
-          println("Release signing configured: " + android.signingConfigs.release.storeFile.absolutePath)
-          GRADLE
-          grep -n -A8 -B2 'signingConfig = signingConfigs.release' app/build.gradle
+          '''
+          if 'signingConfigs {' not in s:
+              s, n = re.subn(r'(android\\s*\\{)', r'\\1\\n' + signing, s, count=1)
+              if n != 1:
+                  raise SystemExit('Could not insert release signing config into android block')
+          else:
+              raise SystemExit('Unexpected existing signingConfigs block; refusing unsafe duplicate')
+          s, n = re.subn(r'(buildTypes\\s*\\{\\s*release\\s*\\{)', r'\\1\\n            signingConfig = signingConfigs.release', s, count=1)
+          if n != 1:
+              raise SystemExit('Could not attach signing config to release build type')
+          p.write_text(s)
+          if 'signingConfig = signingConfigs.release' not in s:
+              raise SystemExit('Release signing assignment missing')
+          print(s)
+          PY
           keytool -list -keystore app/puzzle-world-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
           echo "Release keystore validated."
 
