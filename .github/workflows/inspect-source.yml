@@ -1,0 +1,21 @@
+name: Inspect Puzzle World Source
+on:
+  push:
+    paths:
+      - "TEMP_SOURCE_ARCHIVE_BASE64.txt"
+  workflow_dispatch:
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract and inspect
+        run: |
+          base64 -d TEMP_SOURCE_ARCHIVE_BASE64.txt > source.zip
+          unzip -q source.zip -d source
+          echo "=== FILES ==="
+          find source -maxdepth 3 -type f | sort | head -200
+          echo "=== PACKAGE FILES ==="
+          find source -name package.json -maxdepth 5 -print -exec cat {} \;
+          echo "=== CAPACITOR CONFIG ==="
+          find source -iname '*capacitor*' -type f -maxdepth 5 -print
