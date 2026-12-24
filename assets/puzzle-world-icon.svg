@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#182B72"/><stop offset=".55" stop-color="#5437B8"/><stop offset="1" stop-color="#0D9CCB"/></linearGradient>
+  <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFE86A"/><stop offset="1" stop-color="#FF9B28"/></linearGradient>
+  <linearGradient id="mint" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8BF2C4"/><stop offset="1" stop-color="#19B98B"/></linearGradient>
+  <linearGradient id="coral" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FF9A8A"/><stop offset="1" stop-color="#EF426F"/></linearGradient>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#06143F" flood-opacity=".4"/></filter>
+</defs>
+<rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<circle cx="412" cy="98" r="76" fill="#FFFFFF" opacity=".08"/>
+<circle cx="88" cy="420" r="104" fill="#FFFFFF" opacity=".06"/>
+<g filter="url(#shadow)" stroke="#FFFFFF" stroke-width="10" stroke-linejoin="round">
+  <path d="M106 112h96v38c0 22 17 39 38 39s38-17 38-39v-38h96v96h-38c-22 0-39 17-39 38s17 38 39 38h38v96h-96v-38c0-22-17-39-38-39s-38 17-38 39v38h-96v-96h38c22 0 39-17 39-38s-17-38-39-38h-38z" fill="#FFFFFF" opacity=".14"/>
+  <path d="M112 124h105v34c0 20 16 36 36 36s36-16 36-36v-34h94v94h-34c-20 0-36 16-36 36s16 36 36 36h34v94h-94v-34c0-20-16-36-36-36s-36 16-36 36v34h-105v-94h34c20 0 36-16 36-36s-16-36-36-36h-34z" fill="none" stroke="#FFFFFF" opacity=".95"/>
+  <path d="M112 124h105v34c0 20 16 36 36 36v-70z" fill="url(#gold)"/>
+  <path d="M289 124h94v94h-34c-20 0-36 16-36 36h-24z" fill="url(#mint)"/>
+  <path d="M289 288c0-20 16-36 36-36h58v96h-94z" fill="url(#coral)"/>
+</g>
+<g fill="#FFFFFF" opacity=".95">
+  <circle cx="92" cy="94" r="8"/><circle cx="420" cy="360" r="10"/><circle cx="390" cy="414" r="5"/>
+  <path d="M397 158l8 16 17 3-13 12 3 17-15-8-15 8 3-17-13-12 17-3z"/>
+</g>
+<text x="256" y="463" text-anchor="middle" font-family="Arial, sans-serif" font-size="36" font-weight="800" letter-spacing="3" fill="#FFFFFF">PUZZLE WORLD</text>
+</svg>
