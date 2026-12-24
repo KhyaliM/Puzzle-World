@@ -1,4 +1,4 @@
-name: Puzzle World Android APK Build (AdMob)
+name: Puzzle World Android Release APK (AdMob)
 
 on:
   push:
@@ -10,12 +10,12 @@ env:
   VITE_ADMOB_ANDROID_APP_ID: "ca-app-pub-9658558369387479~3342263334"
   VITE_ADMOB_REWARDED_AD_UNIT_ID: "ca-app-pub-9658558369387479/6287990874"
   VITE_ADMOB_BANNER_AD_UNIT_ID: "ca-app-pub-9658558369387479/1418807573"
-  VITE_ADMOB_TEST_MODE: "true"
+  VITE_ADMOB_TEST_MODE: "false"
 
 jobs:
-  build-android-apk:
+  build-android-release:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -53,15 +53,6 @@ jobs:
           npm install --save-exact "@capacitor-community/admob@${CAP_MAJOR}" --no-audit --no-fund
           node -e "console.log('AdMob plugin:',require('./node_modules/@capacitor-community/admob/package.json').version)"
 
-      - name: Inspect existing ads integration
-        working-directory: source
-        run: |
-          echo '--- package dependencies ---'
-          node -e "const p=require('./package.json'); console.log(JSON.stringify({dependencies:p.dependencies,devDependencies:p.devDependencies},null,2))"
-          for f in src/services/ads.ts src/config/ads.ts src/components/BannerAdSlot.tsx src/components/RewardedAdModal.tsx src/App.tsx; do
-            if [ -f "$f" ]; then echo "--- $f ---"; sed -n '1,240p' "$f"; fi
-          done
-
       - name: Verify app identity
         working-directory: source
         run: |
@@ -91,7 +82,7 @@ jobs:
           key = 'com.google.android.gms.ads.APPLICATION_ID'
           if key not in s:
               meta = '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-9658558369387479~3342263334" />'
-              s, count = re.subn(r'(<application\b[^>]*>)', r'\1\n        ' + meta, s, count=1)
+              s, count = re.subn(r'(<application\\b[^>]*>)', r'\\1\\n        ' + meta, s, count=1)
               if count != 1:
                   raise SystemExit('Could not safely add AdMob App ID to AndroidManifest.xml')
               p.write_text(s)
@@ -99,17 +90,72 @@ jobs:
               raise SystemExit('AdMob App ID missing from AndroidManifest.xml')
           PY
 
-      - name: Build Debug APK
+      - name: Configure permanent release signing
+        working-directory: source/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64" || (echo "Missing ANDROID_KEYSTORE_BASE64" && exit 1)
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || (echo "Missing ANDROID_KEYSTORE_PASSWORD" && exit 1)
+          test -n "$ANDROID_KEY_ALIAS" || (echo "Missing ANDROID_KEY_ALIAS" && exit 1)
+          test -n "$ANDROID_KEY_PASSWORD" || (echo "Missing ANDROID_KEY_PASSWORD" && exit 1)
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/puzzle-world-release.jks
+          test -s app/puzzle-world-release.jks
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path('app/build.gradle')
+          if not p.exists():
+              raise SystemExit('Expected Groovy app/build.gradle was not generated')
+          s = p.read_text()
+          if 'signingConfigs {' not in s:
+              block = '''
+              signingConfigs {
+                  release {
+                      storeFile file("puzzle-world-release.jks")
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+              '''
+              m = re.search(r'android\\s*\\{', s)
+              if not m:
+                  raise SystemExit('Could not locate android block in app/build.gradle')
+              s = s[:m.end()] + block + s[m.end():]
+          m = re.search(r'buildTypes\\s*\\{\\s*release\\s*\\{', s)
+          if not m:
+              raise SystemExit('Could not locate release buildType in app/build.gradle')
+          tail = s[m.end():]
+          if 'signingConfig signingConfigs.release' not in tail[:500]:
+              s = s[:m.end()] + '\\n            signingConfig signingConfigs.release' + s[m.end():]
+          p.write_text(s)
+          PY
+          keytool -list -keystore app/puzzle-world-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "Release keystore validated."
+
+      - name: Build signed Release APK
         working-directory: source/android
         run: |
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
 
-      - name: Upload Debug APK
+      - name: Verify signed Release APK
+        working-directory: source/android
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --verbose "$APK"
+          sha256sum "$APK"
+
+      - name: Upload signed Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: puzzle-world-admob-test-apk
-          path: source/android/app/build/outputs/apk/debug/app-debug.apk
+          name: puzzle-world-signed-release-apk
+          path: source/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
