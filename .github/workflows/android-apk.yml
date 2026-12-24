@@ -1,94 +1,96 @@
-name: Puzzle World Android APK Build
+name: Puzzle World Android APK Build (AdMob)
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main, master]
+  workflow_dispatch:
 
-permissions:
-  contents: read
+env:
+  VITE_AD_PLATFORM: capacitor-admob
+  VITE_ADMOB_ANDROID_APP_ID: "ca-app-pub-9658558369387479~3342263334"
+  VITE_ADMOB_REWARDED_AD_UNIT_ID: "ca-app-pub-9658558369387479/6287990874"
+  VITE_ADMOB_BANNER_AD_UNIT_ID: "ca-app-pub-9658558369387479/1418807573"
+  # Use Google's demo ad units in this test build, not live inventory.
+  VITE_ADMOB_TEST_MODE: "true"
 
 jobs:
-  build:
-    name: Extract Source and Build APK
+  build-android-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-
+    timeout-minutes: 30
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Extract uploaded source ZIP
-        run: |
-          test -f puzzle-world-kids.zip || { echo "Source ZIP not found"; exit 1; }
-          mkdir -p source
-          unzip -q puzzle-world-kids.zip -d source
-          PROJECT_DIR="$(find source -type f -name package.json -not -path '*/node_modules/*' -printf '%h\n' | head -n 1)"
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "No package.json found inside uploaded ZIP."
-            find source -maxdepth 3 -type f | head -n 80
-            exit 1
-          fi
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found app project at: $PROJECT_DIR"
-          test -f "$PROJECT_DIR/capacitor.config.ts" -o -f "$PROJECT_DIR/capacitor.config.json" -o -f "$PROJECT_DIR/capacitor.config.js" || {
-            echo "Capacitor config not found in project root."
-            exit 1
-          }
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: 21
 
-      - name: Align esbuild with Vite 8
-        run: |
-          cd "$PROJECT_DIR"
-          npm pkg set 'devDependencies.esbuild=^0.28.0'
+      - uses: android-actions/setup-android@v3
 
-      - name: Install Dependencies
+      - name: Extract source archive
         run: |
-          cd "$PROJECT_DIR"
-          npm install
+          rm -rf source
+          mkdir source
+          unzip -q puzzle-world-kids.zip -d source
 
-      - name: Build Web App
+      - name: Install dependencies
+        working-directory: source
         run: |
-          cd "$PROJECT_DIR"
+          npm pkg set "devDependencies.esbuild=^0.28.0"
+          npm install --no-audit --no-fund
+
+      - name: Verify app identity
+        working-directory: source
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const c = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
+          if (c.appId !== 'com.puzzlewordbymuhammadasif.com') throw new Error('Unexpected Android package ID');
+          if (c.appName !== 'Puzzle World') throw new Error('Unexpected app name');
+          NODE
+
+      - name: Type check and build web app
+        working-directory: source
+        run: |
+          npm run lint
           npm run build
-        env:
-          VITE_AD_PLATFORM: "none"
 
-      - name: Prepare Capacitor Android
+      - name: Generate and sync Android project
+        working-directory: source
         run: |
-          cd "$PROJECT_DIR"
-          if [ ! -d android ]; then
-            npm install @capacitor/android@^9
-            npx cap add android
-          fi
+          npx cap add android
           npx cap sync android
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          key = 'com.google.android.gms.ads.APPLICATION_ID'
+          if key not in s:
+              meta = '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-9658558369387479~3342263334" />'
+              s, count = re.subn(r'(<application\\b[^>]*>)', r'\\1\\n        ' + meta, s, count=1)
+              if count != 1:
+                  raise SystemExit('Could not safely add AdMob App ID to AndroidManifest.xml')
+              p.write_text(s)
+          if 'ca-app-pub-9658558369387479~3342263334' not in p.read_text():
+              raise SystemExit('AdMob App ID missing from AndroidManifest.xml')
+          PY
 
       - name: Build Debug APK
+        working-directory: source/android
         run: |
-          cd "$PROJECT_DIR/android"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-          mkdir -p "$GITHUB_WORKSPACE/apk-output"
-          cp app/build/outputs/apk/debug/*.apk "$GITHUB_WORKSPACE/apk-output/"
 
-      - name: Upload Puzzle World APK
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: puzzle-world-debug-apk
-          path: apk-output/*.apk
+          name: puzzle-world-admob-test-apk
+          path: source/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
